@@ -51,7 +51,9 @@ WORK_RULES = """
 Coordination rules: commit directly to main, and push only after the repository's tests pass.
 Do not create tags or GitHub releases, do not bump versions or rockspecs, and do not publish
 packages; the coordinator owns releases. Put user-visible changes under `## Unreleased` in
-CHANGELOG.md. Report the tasks, commits, exact tests run, and risks."""
+CHANGELOG.md. Report the tasks, commits, exact tests run, and risks.
+Communication: write your final report to the coordinator in Brazilian Portuguese; keep code,
+commands, paths, identifiers and technical documentation in their original language."""
 
 
 PROMPTS = {
