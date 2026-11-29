@@ -16,8 +16,8 @@ spec.loader.exec_module(scheduler)
 
 
 class RotationTests(unittest.TestCase):
-    def test_rotation_is_fourteen_slots_and_half_luar(self):
-        self.assertEqual(len(scheduler.ROTATION), 14)
+    def test_rotation_is_twenty_eight_slots_and_quarter_luar(self):
+        self.assertEqual(len(scheduler.ROTATION), 28)
         self.assertEqual(scheduler.ROTATION.count("luar"), 7)
         self.assertEqual(set(scheduler.ROTATION), set(["luar"] + scheduler.PROJECTS))
 

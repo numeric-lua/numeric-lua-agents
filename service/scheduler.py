@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Single-worker rotation service for the numeric-lua projects.
 
-One project worker runs at a time.  The rotation gives luar every second slot
-(50% of runs) and each of the other seven projects one slot per 14-run cycle.
+One project worker runs at a time.  The rotation gives luar one slot in four
+(25% of runs) and each of the other seven projects three slots per 28-run cycle.
 The daemon sleeps outside the configured service window:
 
   weekdays (Mon-Fri)  07:00-22:00 America/Sao_Paulo
@@ -42,10 +42,14 @@ PROJECTS = [
     "tensorflow-lua-addons",
 ]
 
-# luar every second slot: 7/14 = 50% luar, 7/14 shared by the other projects.
+# luar one slot in four: 7/28 = 25% luar; each other project gets 3 slots
+# per 28-run cycle. This leaves LuaJIT as the production default while Luar
+# remains a focused experimental track.
 ROTATION = []
-for project in PROJECTS:
-    ROTATION.extend(["luar", project])
+for index, project in enumerate(PROJECTS * 3):
+    if index % 3 == 0:
+        ROTATION.append("luar")
+    ROTATION.append(project)
 
 WORK_RULES = """
 Coordination rules: commit directly to main, and push only after the repository's tests pass.
@@ -432,7 +436,7 @@ def main():
     parser.add_argument("--once", action="store_true", help="run one worker")
     parser.add_argument("--dry-run", action="store_true", help="print next worker only")
     parser.add_argument("--status", action="store_true", help="print state")
-    parser.add_argument("--plan", action="store_true", help="print 14-slot rotation")
+    parser.add_argument("--plan", action="store_true", help="print 28-slot rotation")
     parser.add_argument("--ignore-window", action="store_true",
                         help="run even outside the service window (tests/manual)")
     parser.add_argument("--reset-slot", action="store_true", help="reset rotation slot")

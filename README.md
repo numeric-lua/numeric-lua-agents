@@ -20,8 +20,8 @@ intentionally different from the queue scheduler:
 
 - one worker at a time, resuming one fixed headless DSH session per project
   (`service-agents.json`); it never creates a fresh agent;
-- a 14-slot rotation per cycle: `luar` gets every second slot (50%) and each of
-  the other seven projects gets one;
+- a 28-slot rotation per cycle: `luar` gets one slot in four (25%) and each of
+  the other seven projects gets three;
 - weekdays 07:00–22:00 America/Sao_Paulo, continuous at weekends, with a
   four-hour worker timeout;
 - after every worker it reads the account's GitHub contribution count and, at
