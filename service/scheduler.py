@@ -100,6 +100,40 @@ TENSORFLOW_ROOT="../tensorflow-lua/third_party/libtensorflow" ./scripts/test.sh.
 }
 
 
+JANITOR_PROMPT = """You are the numeric-lua CI janitor. Work in /home/machine/Códigos/numeric-lua.
+Read numeric-lua-agents/service/ci-autofix.md and follow it exactly. Fix only the latest main
+push CI failures that are deterministic test/toolchain-state/lint/docs/build problems, with at
+most two fix commits per repository. Never weaken, skip or delete tests; never rewrite tags or
+push with force; never create releases or bump versions; never change runtime/ABI/security code.
+Reproduce with the CI toolchain (for luar/numlua use /tmp/oldluajit Ubuntu LuaJIT as well as the
+local one), run the full relevant suite, commit with the root cause and test evidence, push, and
+verify the replacement CI run is green. If the failure is infrastructure/queue/macOS-optional or
+outside the policy, report it as blocked and do not touch it. Write your final report to the
+coordinator in Brazilian Portuguese."""
+
+
+def build_janitor_prompt():
+    return JANITOR_PROMPT
+
+
+def ci_autofix_scan(config, timeout=180):
+    """Return (available, red_repos) from the CI auto-fixer scanner."""
+    configured = config.get("ci_autofix_scan")
+    script = (Path(configured) if configured
+              else Path(__file__).resolve().parent / "ci-autofix-scan.sh")
+    try:
+        proc = subprocess.run([str(script)], capture_output=True, text=True,
+                              timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, [], str(exc)
+    red = []
+    for line in proc.stdout.splitlines():
+        fields = line.split("\t")
+        if len(fields) >= 2 and fields[0] == "RED":
+            red.append(fields[1])
+    return True, red, ""
+
+
 def now_local() -> datetime:
     return datetime.now(TZ)
 
@@ -429,6 +463,73 @@ def sleep_until_open():
             return
 
 
+def run_janitor(paths, config, state, args):
+    """Run the dedicated ci-autofix session once.  Returns the exit code."""
+    agents = load_agents(paths["agents"])
+    session_id = agents.get("ci-autofix")
+    prompt = build_janitor_prompt()
+    stamp = now_local().strftime("%Y%m%d-%H%M%S")
+    log_path = paths["child_log_dir"] / f"{stamp}-ci-autofix.log"
+    paths["child_log_dir"].mkdir(parents=True, exist_ok=True)
+    dsh = config.get("dsh", "dsh")
+    argv = [dsh, "--profile", config.get("profile", "headless")]
+    if isinstance(session_id, str) and session_id.startswith("session-"):
+        argv += ["--session-id", session_id]
+    argv.append("-")
+    env = os.environ.copy()
+    env.setdefault("DSH_HOME", str(Path.home() / ".dsh"))
+    append_log(paths["log"], f"start ci-autofix dir={ROOT}")
+    if args.dry_run:
+        print("dry-run: ci-autofix")
+        print(prompt)
+        return 0
+    with log_path.open("w", encoding="utf-8") as log_handle:
+        proc = subprocess.Popen(
+            argv, cwd=ROOT, env=env, stdin=subprocess.PIPE,
+            stdout=log_handle, stderr=subprocess.STDOUT,
+            text=True, start_new_session=True)
+        try:
+            proc.stdin.write(prompt + "\n")
+            proc.stdin.close()
+        except BrokenPipeError:
+            pass
+        state["janitor_runs"] = int(state.get("janitor_runs", 0)) + 1
+        state["runs"] = int(state.get("runs", 0)) + 1
+        state["active"] = {"project": "ci-autofix", "pid": proc.pid,
+                           "started": now_local().isoformat(),
+                           "log": str(log_path)}
+        save_state(paths["state"], state)
+        started = time.monotonic()
+        try:
+            max_seconds = int(config.get("max_janitor_seconds", 2 * 60 * 60))
+            while proc.poll() is None:
+                if not args.ignore_window and not is_open(now_local()):
+                    append_log(paths["log"], "stop window closed for ci-autofix")
+                    _terminate(proc, config["stop_grace_seconds"])
+                    break
+                if max_seconds > 0 and time.monotonic() - started > max_seconds:
+                    append_log(paths["log"],
+                               f"janitor timeout after {max_seconds}s")
+                    _terminate(proc, config["stop_grace_seconds"])
+                    break
+                time.sleep(5)
+        except KeyboardInterrupt:
+            _terminate(proc, config["stop_grace_seconds"])
+            raise
+        code = proc.wait()
+        duration = int(time.monotonic() - started)
+        state.pop("active", None)
+        state["history"].append({
+            "project": "ci-autofix", "slot": -1, "returncode": code,
+            "duration_seconds": duration, "log": str(log_path),
+            "finished": now_local().isoformat(),
+        })
+        save_state(paths["state"], state)
+        append_log(paths["log"],
+                   f"finish ci-autofix code={code} duration={duration}s log={log_path}")
+        return code
+
+
 def main():
     global paths
     parser = argparse.ArgumentParser(description=__doc__)
@@ -439,6 +540,8 @@ def main():
     parser.add_argument("--plan", action="store_true", help="print 28-slot rotation")
     parser.add_argument("--ignore-window", action="store_true",
                         help="run even outside the service window (tests/manual)")
+    parser.add_argument("--janitor-once", action="store_true",
+                        help="scan main CI and run the janitor once if red")
     parser.add_argument("--reset-slot", action="store_true", help="reset rotation slot")
     args = parser.parse_args()
     paths = default_paths()
@@ -473,8 +576,19 @@ def main():
         print(f"dry-run: next={project}")
         print(build_prompt(project))
         return 0
+    if args.janitor_once:
+        available, red, error = ci_autofix_scan(config)
+        if not available:
+            print(f"ci-autofix scan unavailable: {error}")
+            return 1
+        if not red:
+            print("ci-autofix: no red main CI")
+            return 0
+        print("ci-autofix: red " + ", ".join(red))
+        return run_janitor(paths, config, state, args) or 0
     if not (args.once or args.daemon):
-        parser.error("choose --daemon, --once, --dry-run, --status, --plan, or --reset-slot")
+        parser.error("choose --daemon, --once, --janitor-once, --dry-run, "
+                     "--status, --plan, or --reset-slot")
 
     lock, holder = acquire_lock(paths["lock"])
     if lock is None:
@@ -490,6 +604,7 @@ def main():
                 print(f"window closed; next open {next_open(now_local()).isoformat()}")
                 return 0
             return run_once(paths, config, state, args)
+        last_autofix = 0.0
         while True:
             if contribution_reached(config):
                 if config.get("contribution_mode", "daily") == "daily":
@@ -504,6 +619,18 @@ def main():
             if not args.ignore_window and not is_open(now_local()):
                 sleep_until_open()
                 continue
+            interval = int(config.get("ci_autofix_interval", 600))
+            if interval > 0 and time.monotonic() - last_autofix >= interval:
+                last_autofix = time.monotonic()
+                available, red, error = ci_autofix_scan(config)
+                if not available:
+                    append_log(paths["log"],
+                               f"ci-autofix: scan unavailable: {error}")
+                elif red:
+                    append_log(paths["log"],
+                               "ci-autofix: red main CI in " + ", ".join(red))
+                    run_janitor(paths, config, state, args)
+                    save_state(paths["state"], state)
             code = run_once(paths, config, state, args)
             if code in (0, None):
                 state["consecutive_failures"] = 0

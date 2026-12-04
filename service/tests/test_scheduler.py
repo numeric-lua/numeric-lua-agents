@@ -167,5 +167,93 @@ class ContributionGuardTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
 
+
+
+class JanitorTests(unittest.TestCase):
+    def test_janitor_prompt_has_policy_and_release_guard(self):
+        prompt = scheduler.build_janitor_prompt()
+        self.assertIn("CI janitor", prompt)
+        self.assertIn("ci-autofix.md", prompt)
+        self.assertIn("never create releases", prompt.lower())
+        self.assertIn("two fix commits", prompt)
+
+    def test_scan_parses_red_repositories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            scan = Path(tmp) / "scan.sh"
+            scan.write_text("#!/bin/sh\nprintf 'RED\\tluar\\t1\\tCI\\n'\n"
+                            "printf 'OK\\tnumlua\\n'\n")
+            scan.chmod(0o755)
+            available, red, error = scheduler.ci_autofix_scan(
+                {"ci_autofix_scan": str(scan)})
+            self.assertTrue(available, error)
+            self.assertEqual(red, ["luar"])
+
+    def test_janitor_once_runs_dedicated_session_and_records_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            fake = tmp / "fake-dsh"
+            invocation = tmp / "janitor-prompt.txt"
+            fake.write_text("#!/bin/sh\ncat > " + str(invocation) + "\n")
+            fake.chmod(0o755)
+            scan = tmp / "scan.sh"
+            scan.write_text("#!/bin/sh\nprintf 'RED\\tluar\\t1\\tCI\\n'\n")
+            scan.chmod(0o755)
+            config = tmp / "config.json"
+            config.write_text(json.dumps({
+                "dsh": str(fake),
+                "profile": "headless",
+                "ci_autofix_scan": str(scan),
+                "contribution_guard": False,
+            }))
+            agents = tmp / "agents.json"
+            agents.write_text(json.dumps({
+                "ci-autofix": "session-22222222-2222-2222-2222-222222222222"}))
+            env = os.environ.copy()
+            env["NUMERIC_LUA_SERVICE_STATE"] = str(tmp / "state")
+            env["NUMERIC_LUA_SERVICE_CONFIG"] = str(config)
+            env["NUMERIC_LUA_SERVICE_AGENTS"] = str(agents)
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scheduler.py"),
+                 "--janitor-once", "--ignore-window"],
+                env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            prompt = invocation.read_text()
+            self.assertIn("CI janitor", prompt)
+            self.assertIn("ci-autofix.md", prompt)
+            state = json.loads((tmp / "state" / "state.json").read_text())
+            self.assertEqual(state["janitor_runs"], 1)
+            self.assertEqual(state["runs"], 1)
+            self.assertNotIn("active", state)
+            self.assertEqual(state["history"][0]["project"], "ci-autofix")
+
+    def test_janitor_once_green_does_not_start_a_worker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp = Path(tmp)
+            fake = tmp / "fake-dsh"
+            fake.write_text("#!/bin/sh\ntouch " + str(tmp / "started") + "\n")
+            fake.chmod(0o755)
+            scan = tmp / "scan.sh"
+            scan.write_text("#!/bin/sh\nprintf 'OK\\tluar\\n0 red\\n'\n")
+            scan.chmod(0o755)
+            config = tmp / "config.json"
+            config.write_text(json.dumps({
+                "dsh": str(fake), "profile": "headless",
+                "ci_autofix_scan": str(scan), "contribution_guard": False,
+            }))
+            agents = tmp / "agents.json"
+            agents.write_text(json.dumps({
+                "ci-autofix": "session-22222222-2222-2222-2222-222222222222"}))
+            env = os.environ.copy()
+            env["NUMERIC_LUA_SERVICE_STATE"] = str(tmp / "state")
+            env["NUMERIC_LUA_SERVICE_CONFIG"] = str(config)
+            env["NUMERIC_LUA_SERVICE_AGENTS"] = str(agents)
+            result = subprocess.run(
+                [sys.executable, str(ROOT / "scheduler.py"),
+                 "--janitor-once", "--ignore-window"],
+                env=env, capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((tmp / "started").exists())
+
+
 if __name__ == "__main__":
     unittest.main()

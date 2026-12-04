@@ -43,6 +43,30 @@ sessions with `--session-id`; it never creates a fresh agent. Re-running the
 bootstrap is safe and skips existing bindings. To deliberately reset one
 project, remove its entry and re-run.
 
+## CI auto-fixer (janitor)
+
+The daemon can run the dedicated `ci-autofix` session when the latest `main`
+push CI of any project is red.  It scans every `ci_autofix_interval` seconds
+(default 600; set 0 to disable) before starting a project worker, using
+`service/ci-autofix-scan.sh`; only the latest push run on `main` counts.
+Historical tag failures, optional macOS jobs and green-then-red history are
+out of scope.
+
+The janitor follows `service/ci-autofix.md`: deterministic
+test/toolchain-state/lint/docs/build fixes only, at most two commits per
+repository per failure, no weakened tests, no tags/releases/version bumps, no
+force-push and no runtime/ABI/security changes.  It resumes a bound `ci-autofix`
+session when one exists in `service-agents.json`, otherwise it starts a fresh
+headless session for that run (the janitor reads the policy file each time).  Manual run:
+
+```sh
+python3 service/scheduler.py --janitor-once --ignore-window
+```
+
+The quota guard runs before the scan, so the janitor respects the same daily
+contribution limit as project workers.  A failed or timed-out janitor is
+logged; normal rotation continues.
+
 ## Install
 
 ```sh

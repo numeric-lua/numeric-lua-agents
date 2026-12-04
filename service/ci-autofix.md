@@ -1,7 +1,10 @@
 # CI auto-fixer (janitor) policy
 
-The janitor is an on-demand DSH subagent that watches the latest `main` push
-CI for the numeric-lua repositories and fixes deterministic failures.  It is
+The janitor is a dedicated DSH session (or a fresh headless session per run,
+or an on-demand subagent) that watches the latest `main` push CI for the numeric-lua repositories and fixes
+deterministic failures.  The permanent service scans before each project
+worker when the `ci-autofix` session is bound and
+`ci_autofix_interval` (default 600 seconds) has elapsed.  It is
 not the permanent project service and never edits the service unit, the
 scheduler, tags, releases, or other coordinator-owned state.
 
@@ -33,7 +36,8 @@ a version or create a release.
 
 ## Procedure
 
-1. Run `service/ci-autofix-scan.sh`.
+1. Run `service/ci-autofix-scan.sh` (the daemon does this itself; manual:
+   `python3 service/scheduler.py --janitor-once --ignore-window`).
 2. For each red repo, fetch `gh run view <id> --log-failed` and identify the
    first root-cause failure (later failures are often cascades).
 3. Reproduce in the repo checkout with the **same toolchain as CI**:
