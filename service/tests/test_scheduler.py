@@ -126,6 +126,13 @@ class PromptTests(unittest.TestCase):
             self.assertNotIn("cut a release", prompt)
             self.assertIn("push only after the repository's tests pass", prompt)
 
+    def test_prompt_requires_top_level_unreleased_and_protects_shipped_sections(self):
+        for project in scheduler.PROMPTS:
+            prompt = scheduler.build_prompt(project)
+            self.assertIn("`## Unreleased` section at the top of CHANGELOG.md", prompt)
+            self.assertIn("Never edit, append to, or renumber", prompt)
+            self.assertIn("already-published", prompt)
+
 
 class ContributionGuardTests(unittest.TestCase):
     """The quota is an absolute count, independent of GitHub's relative level."""

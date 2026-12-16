@@ -54,8 +54,11 @@ for index, project in enumerate(PROJECTS * 3):
 WORK_RULES = """
 Coordination rules: commit directly to main, and push only after the repository's tests pass.
 Do not create tags or GitHub releases, do not bump versions or rockspecs, and do not publish
-packages; the coordinator owns releases. Put user-visible changes under `## Unreleased` in
-CHANGELOG.md. Report the tasks, commits, exact tests run, and risks.
+packages; the coordinator owns releases. Put user-visible changes under a top-level
+`## Unreleased` section at the top of CHANGELOG.md (before the first `## [` release section;
+create the heading if it is missing). Never edit, append to, or renumber an already-published
+`## [x.y.z]` section: it is historical record for a shipped release. Report the tasks, commits,
+exact tests run, and risks.
 Communication: write your final report to the coordinator in Brazilian Portuguese; keep code,
 commands, paths, identifiers and technical documentation in their original language."""
 
