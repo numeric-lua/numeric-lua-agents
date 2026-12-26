@@ -1,7 +1,7 @@
 # numeric-lua single-worker service
 
-One project worker at a time, rotating across eight projects. Luar gets one
-slot in four (25%); each other project gets three slots per 28-run cycle.
+One project worker at a time, rotating across nine projects. Luar gets one
+slot in four (25%); each other project gets three slots per 32-run cycle.
 
     weekdays (Mon-Fri)  07:00-22:00 America/Sao_Paulo
     weekends (Sat-Sun)  continuous

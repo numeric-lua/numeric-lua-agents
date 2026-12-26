@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create the eight permanent project agent sessions once.
+"""Create the nine permanent project agent sessions once.
 
 Each project gets one DSH headless session, stored in
 ~/.config/numeric-lua/service-agents.json. The scheduler later resumes these
@@ -14,7 +14,8 @@ from pathlib import Path
 
 ROOT = Path("/home/machine/Códigos/numeric-lua")
 PROJECTS = ["luar", "luatorch", "numlua", "luaplotlib", "lua-polars",
-            "lua-notebooks", "tensorflow-lua", "tensorflow-lua-addons"]
+            "lua-notebooks", "tensorflow-lua", "tensorflow-lua-addons",
+            "lua-chem"]
 JANITOR = "ci-autofix"
 JANITOR_PROMPT = """You are the permanent numeric-lua CI janitor. Your working
 directory is {path}. Read numeric-lua-agents/service/ci-autofix.md and the

@@ -2,7 +2,7 @@
 """Single-worker rotation service for the numeric-lua projects.
 
 One project worker runs at a time.  The rotation gives luar one slot in four
-(25% of runs) and each of the other seven projects three slots per 28-run cycle.
+(25% of runs) and each of the other eight projects three slots per 32-run cycle.
 The daemon sleeps outside the configured service window:
 
   weekdays (Mon-Fri)  07:00-22:00 America/Sao_Paulo
@@ -40,10 +40,11 @@ PROJECTS = [
     "lua-notebooks",
     "tensorflow-lua",
     "tensorflow-lua-addons",
+    "lua-chem",
 ]
 
-# luar one slot in four: 7/28 = 25% luar; each other project gets 3 slots
-# per 28-run cycle. This leaves LuaJIT as the production default while Luar
+# luar one slot in four: 8/32 = 25% luar; each other project gets 3 slots
+# per 32-run cycle. This leaves LuaJIT as the production default while Luar
 # remains a focused experimental track.
 ROTATION = []
 for index, project in enumerate(PROJECTS * 3):
@@ -100,6 +101,11 @@ exactly FIVE concrete TensorFlow Addons parity tasks and implement all five usin
 tensorflow API, with graph-mode session tests. Reuse ../tensorflow-lua/third_party/libtensorflow;
 never add Python/Node/PyTorch runtime deps. Run
 TENSORFLOW_ROOT="../tensorflow-lua/third_party/libtensorflow" ./scripts/test.sh. Do not spawn subagents.""",
+    "lua-chem": """You are the sole active project worker. Work only in /home/machine/Códigos/numeric-lua/lua-chem.
+Read AGENTS.md and docs/api.md first. Define exactly FIVE concrete chemistry/IO/API tasks and
+implement all five with tests and docs; keep LuaJIT-compatible Lua 5.1, no C, no new runtime deps,
+no second tensor engine, and 1-based indices. The 1.0 API is frozen for the 1.x line: extend it
+without breaking existing signatures. Run ./scripts/test.sh. Do not spawn subagents.""",
 }
 
 
@@ -540,7 +546,7 @@ def main():
     parser.add_argument("--once", action="store_true", help="run one worker")
     parser.add_argument("--dry-run", action="store_true", help="print next worker only")
     parser.add_argument("--status", action="store_true", help="print state")
-    parser.add_argument("--plan", action="store_true", help="print 28-slot rotation")
+    parser.add_argument("--plan", action="store_true", help="print 32-slot rotation")
     parser.add_argument("--ignore-window", action="store_true",
                         help="run even outside the service window (tests/manual)")
     parser.add_argument("--janitor-once", action="store_true",
